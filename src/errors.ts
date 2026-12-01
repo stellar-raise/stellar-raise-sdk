@@ -1,0 +1,124 @@
+/**
+ * Error codes matching `ContractError` in `apps/contracts/crowdfund/src/lib.rs`.
+ */
+export enum ContractErrorCode {
+  AlreadyInitialized = 1,
+  CampaignEnded = 2,
+  CampaignStillActive = 3,
+  GoalNotReached = 4,
+  GoalReached = 5,
+  Overflow = 6,
+  NothingToRefund = 7,
+  InvalidGoal = 8,
+  InvalidMinContribution = 9,
+  DeadlineTooSoon = 10,
+  InvalidPlatformFee = 11,
+  InvalidBonusGoal = 12,
+  InvalidBonusGoalDescription = 13,
+  ZeroAmount = 14,
+  BelowMinimum = 15,
+  CampaignNotActive = 16,
+  Unauthorized = 17,
+  InvalidParameter = 18,
+  MilestonesAlreadyProposed = 19,
+  InvalidMilestoneSchedule = 20,
+  MilestoneNotFound = 21,
+  MilestoneNotPending = 22,
+  MilestoneNotApproved = 23,
+  AlreadyVoted = 24,
+  NoContributionWeight = 25,
+  MilestoneModeActive = 26,
+  MilestoneNotRejected = 27,
+  KycRequired = 28,
+  KycGateNotConfigured = 29,
+  InvalidTokenAddress = 30,
+  FeeOverflow = 31,
+  FeeDivisionByZero = 32,
+  CreatorPayoutUnderflow = 33,
+}
+
+export const CONTRACT_ERROR_MESSAGES: Record<ContractErrorCode, string> = {
+  [ContractErrorCode.AlreadyInitialized]: "Campaign contract is already initialized.",
+  [ContractErrorCode.CampaignEnded]: "Campaign deadline has already passed.",
+  [ContractErrorCode.CampaignStillActive]: "Campaign is still active.",
+  [ContractErrorCode.GoalNotReached]: "Campaign funding goal has not been reached.",
+  [ContractErrorCode.GoalReached]: "Campaign funding goal has already been reached.",
+  [ContractErrorCode.Overflow]: "Arithmetic overflow occurred.",
+  [ContractErrorCode.NothingToRefund]: "No contribution or pledge is available to refund.",
+  [ContractErrorCode.InvalidGoal]: "Campaign goal must be greater than zero.",
+  [ContractErrorCode.InvalidMinContribution]: "Minimum contribution must be greater than zero.",
+  [ContractErrorCode.DeadlineTooSoon]: "Campaign deadline is too soon.",
+  [ContractErrorCode.InvalidPlatformFee]: "Platform fee basis points must be less than 10,000.",
+  [ContractErrorCode.InvalidBonusGoal]: "Bonus goal must be strictly greater than the main goal.",
+  [ContractErrorCode.InvalidBonusGoalDescription]: "Bonus goal description is invalid.",
+  [ContractErrorCode.ZeroAmount]: "Amount must be greater than zero.",
+  [ContractErrorCode.BelowMinimum]: "Contribution is below the campaign minimum.",
+  [ContractErrorCode.CampaignNotActive]: "Campaign is not active.",
+  [ContractErrorCode.Unauthorized]: "Caller is not authorized to perform this action.",
+  [ContractErrorCode.InvalidParameter]: "Invalid parameter provided.",
+  [ContractErrorCode.MilestonesAlreadyProposed]: "Milestone schedule has already been proposed.",
+  [ContractErrorCode.InvalidMilestoneSchedule]: "Milestone schedule is invalid.",
+  [ContractErrorCode.MilestoneNotFound]: "Milestone with the specified ID was not found.",
+  [ContractErrorCode.MilestoneNotPending]: "Milestone is not pending or its voting window has closed.",
+  [ContractErrorCode.MilestoneNotApproved]: "Milestone has not been approved.",
+  [ContractErrorCode.AlreadyVoted]: "Address has already voted on this milestone.",
+  [ContractErrorCode.NoContributionWeight]: "Address has no recorded contribution weight.",
+  [ContractErrorCode.MilestoneModeActive]: "Action is blocked while milestone mode is active.",
+  [ContractErrorCode.MilestoneNotRejected]: "Milestone has not been rejected.",
+  [ContractErrorCode.KycRequired]: "KYC verification is required above the configured threshold.",
+  [ContractErrorCode.KycGateNotConfigured]: "KYC gate has not been configured for this campaign.",
+  [ContractErrorCode.InvalidTokenAddress]: "Token address does not implement the SEP-41 interface.",
+  [ContractErrorCode.FeeOverflow]: "Arithmetic overflow while computing platform fee.",
+  [ContractErrorCode.FeeDivisionByZero]: "Division by zero while computing platform fee.",
+  [ContractErrorCode.CreatorPayoutUnderflow]: "Arithmetic underflow while computing creator payout.",
+};
+
+export class StellarRaiseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StellarRaiseError";
+  }
+}
+
+export class ContractInvocationError extends StellarRaiseError {
+  readonly code?: ContractErrorCode;
+  readonly rawError?: unknown;
+
+  constructor(message: string, code?: ContractErrorCode, rawError?: unknown) {
+    super(message);
+    this.name = "ContractInvocationError";
+    this.code = code;
+    this.rawError = rawError;
+  }
+}
+
+export class SimulationError extends StellarRaiseError {
+  readonly rawError?: unknown;
+
+  constructor(message: string, rawError?: unknown) {
+    super(message);
+    this.name = "SimulationError";
+    this.rawError = rawError;
+  }
+}
+
+/**
+ * Extracts a numeric `ContractErrorCode` from a Soroban RPC error string or object.
+ */
+export function parseContractErrorCode(error: unknown): ContractErrorCode | undefined {
+  const text =
+    typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : JSON.stringify(error ?? "");
+
+  const match = text.match(/Error\(Contract,\s*#(\d+)\)/);
+  if (!match?.[1]) return undefined;
+
+  const num = Number(match[1]);
+  if (num in ContractErrorCode) {
+    return num as ContractErrorCode;
+  }
+  return undefined;
+}
