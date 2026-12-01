@@ -4,7 +4,10 @@ import { BPS_DENOMINATOR } from "../constants";
  * Converts a human-readable decimal amount (e.g. `"12.5"`) into integer token base units.
  */
 export function toTokenUnits(amount: string | number, decimals = 7): bigint {
-  const raw = String(amount).trim();
+  const raw =
+    typeof amount === "number" && Number.isFinite(amount)
+      ? amount.toFixed(decimals + 2).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
+      : String(amount).trim();
   if (!/^-?\d+(\.\d+)?$/.test(raw)) {
     throw new Error(`Invalid token amount: "${amount}"`);
   }

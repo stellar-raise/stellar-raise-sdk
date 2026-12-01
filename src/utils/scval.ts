@@ -26,7 +26,7 @@ export function toSymbolScVal(value: string): xdr.ScVal {
 }
 
 export function toBoolScVal(value: boolean): xdr.ScVal {
-  return nativeToScVal(value, { type: "bool" });
+  return xdr.ScVal.scvBool(value);
 }
 
 export function toBytesScVal(hexOrBytes: string | Uint8Array): xdr.ScVal {
