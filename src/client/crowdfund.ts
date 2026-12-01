@@ -2,18 +2,25 @@ import type {
   BuiltTransaction,
   CampaignStats,
   CampaignStatus,
+  ConfigureKycGateParams,
   InitializeCampaignParams,
+  KycGateConfig,
+  Milestone,
+  MilestoneInput,
   RoadmapItem,
   TxBuildOptions,
   UpdateMetadataParams,
 } from "../types";
 import {
   toAddressScVal,
+  toBoolScVal,
   toBytesScVal,
   toI128ScVal,
+  toMilestoneInputVecScVal,
   toOptionScVal,
   toPlatformConfigScVal,
   toStringScVal,
+  toSymbolScVal,
   toU32ScVal,
   toU64ScVal,
 } from "../utils/scval";
@@ -358,6 +365,165 @@ export class CrowdfundClient {
       this.contractId,
       "rollback_upgrade",
       [],
+      sourcePublicKey,
+      options
+    );
+  }
+
+  // ── Milestone Governance ──────────────────────────────────────────────────
+
+  milestones(): Promise<Milestone[]> {
+    return this.client.simulateRead<Milestone[]>(this.contractId, "milestones");
+  }
+
+  milestone(milestoneId: number): Promise<Milestone | undefined> {
+    return this.client.simulateRead<Milestone | undefined>(
+      this.contractId,
+      "milestone",
+      [toU32ScVal(milestoneId)]
+    );
+  }
+
+  milestoneBasis(): Promise<bigint> {
+    return this.client.simulateRead<bigint>(this.contractId, "milestone_basis");
+  }
+
+  hasVotedMilestone(milestoneId: number, voter: string): Promise<boolean> {
+    return this.client.simulateRead<boolean>(
+      this.contractId,
+      "has_voted_milestone",
+      [toU32ScVal(milestoneId), toAddressScVal(voter)]
+    );
+  }
+
+  hasClaimedMilestoneRefund(
+    milestoneId: number,
+    contributor: string
+  ): Promise<boolean> {
+    return this.client.simulateRead<boolean>(
+      this.contractId,
+      "has_claimed_milestone_refund",
+      [toU32ScVal(milestoneId), toAddressScVal(contributor)]
+    );
+  }
+
+  buildProposeMilestonesTx(
+    sourcePublicKey: string,
+    items: MilestoneInput[],
+    votingPeriodSeconds: bigint | number,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "propose_milestones",
+      [toMilestoneInputVecScVal(items), toU64ScVal(votingPeriodSeconds)],
+      sourcePublicKey,
+      options
+    );
+  }
+
+  buildVoteMilestoneTx(
+    voter: string,
+    milestoneId: number,
+    approve: boolean,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "vote_milestone",
+      [toU32ScVal(milestoneId), toAddressScVal(voter), toBoolScVal(approve)],
+      voter,
+      options
+    );
+  }
+
+  buildFinalizeMilestoneVoteTx(
+    sourcePublicKey: string,
+    milestoneId: number,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "finalize_milestone_vote",
+      [toU32ScVal(milestoneId)],
+      sourcePublicKey,
+      options
+    );
+  }
+
+  buildReleaseMilestoneTx(
+    sourcePublicKey: string,
+    milestoneId: number,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "release_milestone",
+      [toU32ScVal(milestoneId)],
+      sourcePublicKey,
+      options
+    );
+  }
+
+  buildClaimMilestoneRefundTx(
+    contributor: string,
+    milestoneId: number,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "claim_milestone_refund",
+      [toU32ScVal(milestoneId), toAddressScVal(contributor)],
+      contributor,
+      options
+    );
+  }
+
+  // ── KYC Gate ──────────────────────────────────────────────────────────────
+
+  kycGateConfig(): Promise<KycGateConfig | undefined> {
+    return this.client.simulateRead<KycGateConfig | undefined>(
+      this.contractId,
+      "kyc_gate_config"
+    );
+  }
+
+  kycGatePreview(who: string, amount: bigint | number | string): Promise<boolean> {
+    return this.client.simulateRead<boolean>(
+      this.contractId,
+      "kyc_gate_preview",
+      [toAddressScVal(who), toI128ScVal(amount)]
+    );
+  }
+
+  buildConfigureKycGateTx(
+    sourcePublicKey: string,
+    config: ConfigureKycGateParams,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "configure_kyc_gate",
+      [
+        toAddressScVal(config.verifier),
+        toI128ScVal(config.threshold),
+        toBoolScVal(config.enabled),
+        toSymbolScVal(config.jurisdiction),
+      ],
+      sourcePublicKey,
+      options
+    );
+  }
+
+  buildSetKycGateEnabledTx(
+    sourcePublicKey: string,
+    enabled: boolean,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "set_kyc_gate_enabled",
+      [toBoolScVal(enabled)],
       sourcePublicKey,
       options
     );
