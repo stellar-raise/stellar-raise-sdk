@@ -1,0 +1,195 @@
+import {
+  Account,
+  Contract,
+  Keypair,
+  TransactionBuilder,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+import {
+  DEFAULT_TX_FEE,
+  DEFAULT_TX_TIMEOUT_SECONDS,
+  NETWORK_PRESETS,
+  type NetworkConfig,
+  type NetworkName,
+} from "../constants";
+import {
+  CONTRACT_ERROR_MESSAGES,
+  ContractInvocationError,
+  SimulationError,
+  parseContractErrorCode,
+} from "../errors";
+import type { BuiltTransaction, SignerFn, TxBuildOptions } from "../types";
+
+export interface SorobanClientConfig {
+  network?: NetworkName;
+  rpcUrl?: string;
+  networkPassphrase?: string;
+  defaultFee?: string;
+  defaultTimeoutSeconds?: number;
+}
+
+const READ_DUMMY_PUBLIC_KEY = Keypair.random().publicKey();
+
+export function resolveNetworkConfig(
+  config: SorobanClientConfig = {}
+): Pick<NetworkConfig, "rpcUrl" | "networkPassphrase"> {
+  const preset = NETWORK_PRESETS[config.network ?? "testnet"];
+  return {
+    rpcUrl: config.rpcUrl ?? preset.rpcUrl,
+    networkPassphrase: config.networkPassphrase ?? preset.networkPassphrase,
+  };
+}
+
+export class SorobanClient {
+  readonly server: rpc.Server;
+  readonly networkPassphrase: string;
+  readonly defaultFee: string;
+  readonly defaultTimeoutSeconds: number;
+
+  constructor(config: SorobanClientConfig = {}) {
+    const resolved = resolveNetworkConfig(config);
+    this.server = new rpc.Server(resolved.rpcUrl, {
+      allowHttp: resolved.rpcUrl.startsWith("http://"),
+    });
+    this.networkPassphrase = resolved.networkPassphrase;
+    this.defaultFee = config.defaultFee ?? DEFAULT_TX_FEE;
+    this.defaultTimeoutSeconds =
+      config.defaultTimeoutSeconds ?? DEFAULT_TX_TIMEOUT_SECONDS;
+  }
+
+  /**
+   * Simulates a read-only contract call and decodes its return value.
+   */
+  async simulateRead<T>(
+    contractId: string,
+    method: string,
+    args: xdr.ScVal[] = [],
+    sourcePublicKey: string = READ_DUMMY_PUBLIC_KEY
+  ): Promise<T> {
+    const contract = new Contract(contractId);
+    const dummyAccount = new Account(sourcePublicKey, "0");
+    const tx = new TransactionBuilder(dummyAccount, {
+      fee: this.defaultFee,
+      networkPassphrase: this.networkPassphrase,
+    })
+      .addOperation(contract.call(method, ...args))
+      .setTimeout(this.defaultTimeoutSeconds)
+      .build();
+
+    const sim = await this.server.simulateTransaction(tx);
+
+    if (rpc.Api.isSimulationError(sim)) {
+      const code = parseContractErrorCode(sim.error);
+      if (code !== undefined) {
+        throw new ContractInvocationError(
+          CONTRACT_ERROR_MESSAGES[code],
+          code,
+          sim.error
+        );
+      }
+      throw new SimulationError(
+        `Simulation failed for ${method}: ${sim.error}`,
+        sim.error
+      );
+    }
+
+    if (!sim.result?.retval) {
+      throw new SimulationError(`No return value from ${method}`);
+    }
+
+    return scValToNative(sim.result.retval) as T;
+  }
+
+  /**
+   * Builds and prepares an unsigned Soroban contract invocation transaction.
+   */
+  async buildContractCallTx(
+    contractId: string,
+    method: string,
+    args: xdr.ScVal[],
+    sourcePublicKey: string,
+    options: TxBuildOptions = {}
+  ): Promise<BuiltTransaction> {
+    const account = await this.server.getAccount(sourcePublicKey);
+    const contract = new Contract(contractId);
+
+    const tx = new TransactionBuilder(account, {
+      fee: options.fee ?? this.defaultFee,
+      networkPassphrase: this.networkPassphrase,
+    })
+      .addOperation(contract.call(method, ...args))
+      .setTimeout(options.timeoutSeconds ?? this.defaultTimeoutSeconds)
+      .build();
+
+    const prepared = await this.server.prepareTransaction(tx);
+    return {
+      xdr: prepared.toXDR(),
+      networkPassphrase: this.networkPassphrase,
+    };
+  }
+
+  /**
+   * Submits a signed transaction XDR and polls until finalized.
+   */
+  async submitSignedTx(
+    signedXdr: string,
+    pollIntervalMs = 1500,
+    maxAttempts = 20
+  ): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
+    const tx = TransactionBuilder.fromXDR(signedXdr, this.networkPassphrase);
+    const sendResult = await this.server.sendTransaction(tx);
+
+    if (sendResult.status === "ERROR") {
+      const code = parseContractErrorCode(sendResult.errorResult);
+      if (code !== undefined) {
+        throw new ContractInvocationError(
+          CONTRACT_ERROR_MESSAGES[code],
+          code,
+          sendResult.errorResult
+        );
+      }
+      throw new ContractInvocationError(
+        `Transaction submission failed: ${sendResult.status}`,
+        undefined,
+        sendResult.errorResult
+      );
+    }
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const txStatus = await this.server.getTransaction(sendResult.hash);
+      if (txStatus.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        return txStatus;
+      }
+      if (txStatus.status === rpc.Api.GetTransactionStatus.FAILED) {
+        const code = parseContractErrorCode(txStatus.resultXdr);
+        throw new ContractInvocationError(
+          code !== undefined
+            ? CONTRACT_ERROR_MESSAGES[code]
+            : "Transaction execution failed on-chain.",
+          code,
+          txStatus
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+
+    throw new ContractInvocationError(
+      `Timed out waiting for transaction ${sendResult.hash}`
+    );
+  }
+
+  /**
+   * Signs an unsigned transaction with the provided signer callback and submits it.
+   */
+  async signAndSubmit(
+    builtTx: BuiltTransaction,
+    sign: SignerFn
+  ): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
+    const signedXdr = await sign(builtTx.xdr, {
+      networkPassphrase: builtTx.networkPassphrase,
+    });
+    return this.submitSignedTx(signedXdr);
+  }
+}
