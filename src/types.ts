@@ -73,14 +73,13 @@ export interface CreateCampaignParams {
 export interface ConfigureKycGateParams {
   verifier: string;
   threshold: bigint | number | string;
-  enabled: boolean;
   jurisdiction: string;
 }
 
 export interface UpdateMetadataParams {
-  title: string;
-  description: string;
-  socials: string;
+  title?: string;
+  description?: string;
+  socials?: string;
 }
 
 export interface TxBuildOptions {

@@ -111,7 +111,7 @@ export class FactoryClient {
   }
 
   buildSetCampaignStatusTx(
-    sourcePublicKey: string,
+    admin: string,
     campaign: string,
     status: FactoryCampaignStatus,
     options?: TxBuildOptions
@@ -120,8 +120,8 @@ export class FactoryClient {
     return this.client.buildContractCallTx(
       this.contractId,
       "set_campaign_status",
-      [toAddressScVal(campaign), statusScVal],
-      sourcePublicKey,
+      [toAddressScVal(admin), toAddressScVal(campaign), statusScVal],
+      admin,
       options
     );
   }

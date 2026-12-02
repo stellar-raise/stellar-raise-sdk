@@ -230,6 +230,9 @@ export class CrowdfundClient {
     );
   }
 
+  /**
+   * @deprecated Use `buildRefundSingleTx` instead.
+   */
   buildRefundTx(
     sourcePublicKey: string,
     options?: TxBuildOptions
@@ -283,7 +286,7 @@ export class CrowdfundClient {
   }
 
   buildUpdateMetadataTx(
-    sourcePublicKey: string,
+    creator: string,
     params: UpdateMetadataParams,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
@@ -291,11 +294,12 @@ export class CrowdfundClient {
       this.contractId,
       "update_metadata",
       [
-        toStringScVal(params.title),
-        toStringScVal(params.description),
-        toStringScVal(params.socials),
+        toAddressScVal(creator),
+        toOptionScVal(params.title, toStringScVal),
+        toOptionScVal(params.description, toStringScVal),
+        toOptionScVal(params.socials, toStringScVal),
       ],
-      sourcePublicKey,
+      creator,
       options
     );
   }
@@ -330,29 +334,30 @@ export class CrowdfundClient {
   }
 
   buildSetNftContractTx(
-    sourcePublicKey: string,
+    creator: string,
     nftContract: string,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
     return this.client.buildContractCallTx(
       this.contractId,
       "set_nft_contract",
-      [toAddressScVal(nftContract)],
-      sourcePublicKey,
+      [toAddressScVal(creator), toAddressScVal(nftContract)],
+      creator,
       options
     );
   }
 
   buildUpgradeTx(
-    sourcePublicKey: string,
+    admin: string,
     newWasmHash: string | Uint8Array,
+    currentWasmHash: string | Uint8Array,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
     return this.client.buildContractCallTx(
       this.contractId,
       "upgrade",
-      [toBytesScVal(newWasmHash)],
-      sourcePublicKey,
+      [toBytesScVal(newWasmHash), toBytesScVal(currentWasmHash)],
+      admin,
       options
     );
   }
@@ -408,16 +413,15 @@ export class CrowdfundClient {
   }
 
   buildProposeMilestonesTx(
-    sourcePublicKey: string,
+    creator: string,
     items: MilestoneInput[],
-    votingPeriodSeconds: bigint | number,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
     return this.client.buildContractCallTx(
       this.contractId,
       "propose_milestones",
-      [toMilestoneInputVecScVal(items), toU64ScVal(votingPeriodSeconds)],
-      sourcePublicKey,
+      [toAddressScVal(creator), toMilestoneInputVecScVal(items)],
+      creator,
       options
     );
   }
@@ -431,7 +435,7 @@ export class CrowdfundClient {
     return this.client.buildContractCallTx(
       this.contractId,
       "vote_milestone",
-      [toU32ScVal(milestoneId), toAddressScVal(voter), toBoolScVal(approve)],
+      [toAddressScVal(voter), toU32ScVal(milestoneId), toBoolScVal(approve)],
       voter,
       options
     );
@@ -452,15 +456,15 @@ export class CrowdfundClient {
   }
 
   buildReleaseMilestoneTx(
-    sourcePublicKey: string,
+    creator: string,
     milestoneId: number,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
     return this.client.buildContractCallTx(
       this.contractId,
       "release_milestone",
-      [toU32ScVal(milestoneId)],
-      sourcePublicKey,
+      [toAddressScVal(creator), toU32ScVal(milestoneId)],
+      creator,
       options
     );
   }
@@ -473,7 +477,7 @@ export class CrowdfundClient {
     return this.client.buildContractCallTx(
       this.contractId,
       "claim_milestone_refund",
-      [toU32ScVal(milestoneId), toAddressScVal(contributor)],
+      [toAddressScVal(contributor), toU32ScVal(milestoneId)],
       contributor,
       options
     );
@@ -497,7 +501,7 @@ export class CrowdfundClient {
   }
 
   buildConfigureKycGateTx(
-    sourcePublicKey: string,
+    admin: string,
     config: ConfigureKycGateParams,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
@@ -505,26 +509,26 @@ export class CrowdfundClient {
       this.contractId,
       "configure_kyc_gate",
       [
+        toAddressScVal(admin),
         toAddressScVal(config.verifier),
         toI128ScVal(config.threshold),
-        toBoolScVal(config.enabled),
         toSymbolScVal(config.jurisdiction),
       ],
-      sourcePublicKey,
+      admin,
       options
     );
   }
 
   buildSetKycGateEnabledTx(
-    sourcePublicKey: string,
+    admin: string,
     enabled: boolean,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
     return this.client.buildContractCallTx(
       this.contractId,
       "set_kyc_gate_enabled",
-      [toBoolScVal(enabled)],
-      sourcePublicKey,
+      [toAddressScVal(admin), toBoolScVal(enabled)],
+      admin,
       options
     );
   }

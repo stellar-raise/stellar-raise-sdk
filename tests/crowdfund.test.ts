@@ -75,11 +75,9 @@ describe("CrowdfundClient", () => {
       undefined
     );
 
-    await crowdfund.buildProposeMilestonesTx(
-      user,
-      [{ description: "Phase 1", amount: 500_000n }],
-      86_400
-    );
+    await crowdfund.buildProposeMilestonesTx(user, [
+      { description: "Phase 1", amount: 500_000n },
+    ]);
     expect(buildContractCallTx).toHaveBeenLastCalledWith(
       contractId,
       "propose_milestones",
@@ -91,7 +89,6 @@ describe("CrowdfundClient", () => {
     await crowdfund.buildConfigureKycGateTx(user, {
       verifier: token,
       threshold: 10_000_000n,
-      enabled: true,
       jurisdiction: "US",
     });
     expect(buildContractCallTx).toHaveBeenLastCalledWith(
