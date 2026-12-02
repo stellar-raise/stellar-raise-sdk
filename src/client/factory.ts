@@ -1,4 +1,3 @@
-import { xdr } from "@stellar/stellar-sdk";
 import type {
   BuiltTransaction,
   CreateCampaignParams,
@@ -6,15 +5,16 @@ import type {
   TxBuildOptions,
 } from "../types";
 import {
+  fromUnitEnumNative,
   toAddressScVal,
   toBytesScVal,
   toI128ScVal,
   toOptionScVal,
   toPlatformConfigScVal,
   toStringScVal,
-  toSymbolScVal,
   toU32ScVal,
   toU64ScVal,
+  toUnitEnumScVal,
 } from "../utils/scval";
 import { SorobanClient, type SorobanClientConfig } from "./soroban";
 
@@ -63,12 +63,13 @@ export class FactoryClient {
     );
   }
 
-  campaignStatus(campaign: string): Promise<FactoryCampaignStatus> {
-    return this.client.simulateRead<FactoryCampaignStatus>(
+  async campaignStatus(campaign: string): Promise<FactoryCampaignStatus> {
+    const raw = await this.client.simulateRead<unknown>(
       this.contractId,
       "campaign_status",
       [toAddressScVal(campaign)]
     );
+    return fromUnitEnumNative<FactoryCampaignStatus>(raw);
   }
 
   // ── Transaction Builders ──────────────────────────────────────────────────
@@ -116,11 +117,10 @@ export class FactoryClient {
     status: FactoryCampaignStatus,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
-    const statusScVal = xdr.ScVal.scvVec([toSymbolScVal(status)]);
     return this.client.buildContractCallTx(
       this.contractId,
       "set_campaign_status",
-      [toAddressScVal(admin), toAddressScVal(campaign), statusScVal],
+      [toAddressScVal(admin), toAddressScVal(campaign), toUnitEnumScVal(status)],
       admin,
       options
     );

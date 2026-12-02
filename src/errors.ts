@@ -102,16 +102,24 @@ export class SimulationError extends StellarRaiseError {
   }
 }
 
+function safeErrorToText(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  if (error === null || error === undefined) return "";
+  try {
+    return JSON.stringify(error, (_, v) =>
+      typeof v === "bigint" ? v.toString() : v
+    );
+  } catch {
+    return String(error);
+  }
+}
+
 /**
  * Extracts a numeric `ContractErrorCode` from a Soroban RPC error string or object.
  */
 export function parseContractErrorCode(error: unknown): ContractErrorCode | undefined {
-  const text =
-    typeof error === "string"
-      ? error
-      : error instanceof Error
-        ? error.message
-        : JSON.stringify(error ?? "");
+  const text = safeErrorToText(error);
 
   const match = text.match(/Error\(Contract,\s*#(\d+)\)/);
   if (!match?.[1]) return undefined;

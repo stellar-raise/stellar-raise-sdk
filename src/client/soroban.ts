@@ -123,11 +123,26 @@ export class SorobanClient {
       .setTimeout(options.timeoutSeconds ?? this.defaultTimeoutSeconds)
       .build();
 
-    const prepared = await this.server.prepareTransaction(tx);
-    return {
-      xdr: prepared.toXDR(),
-      networkPassphrase: this.networkPassphrase,
-    };
+    try {
+      const prepared = await this.server.prepareTransaction(tx);
+      return {
+        xdr: prepared.toXDR(),
+        networkPassphrase: this.networkPassphrase,
+      };
+    } catch (error) {
+      const code = parseContractErrorCode(error);
+      if (code !== undefined) {
+        throw new ContractInvocationError(
+          CONTRACT_ERROR_MESSAGES[code],
+          code,
+          error
+        );
+      }
+      throw new SimulationError(
+        `Failed to prepare transaction for ${method}: ${error instanceof Error ? error.message : String(error)}`,
+        error
+      );
+    }
   }
 
   /**
@@ -141,7 +156,11 @@ export class SorobanClient {
     const tx = TransactionBuilder.fromXDR(signedXdr, this.networkPassphrase);
     const sendResult = await this.server.sendTransaction(tx);
 
-    if (sendResult.status === "ERROR") {
+    if (
+      sendResult.status === "ERROR" ||
+      sendResult.status === "DUPLICATE" ||
+      sendResult.status === "TRY_AGAIN_LATER"
+    ) {
       const code = parseContractErrorCode(sendResult.errorResult);
       if (code !== undefined) {
         throw new ContractInvocationError(

@@ -29,12 +29,39 @@ export function toBoolScVal(value: boolean): xdr.ScVal {
   return xdr.ScVal.scvBool(value);
 }
 
+function hexToBytes(hex: string): Uint8Array {
+  const normalized = hex.startsWith("0x") || hex.startsWith("0X") ? hex.slice(2) : hex;
+  if (normalized.length === 0 || normalized.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(normalized)) {
+    throw new Error(`Invalid hex string for bytes ScVal: "${hex}"`);
+  }
+  const bytes = new Uint8Array(normalized.length / 2);
+  for (let i = 0; i < normalized.length; i += 2) {
+    bytes[i / 2] = parseInt(normalized.slice(i, i + 2), 16);
+  }
+  return bytes;
+}
+
 export function toBytesScVal(hexOrBytes: string | Uint8Array): xdr.ScVal {
-  const bytes =
-    typeof hexOrBytes === "string"
-      ? Uint8Array.from(Buffer.from(hexOrBytes.replace(/^0x/, ""), "hex"))
-      : hexOrBytes;
-  return xdr.ScVal.scvBytes(Buffer.from(bytes));
+  const bytes = typeof hexOrBytes === "string" ? hexToBytes(hexOrBytes) : hexOrBytes;
+  return xdr.ScVal.scvBytes(bytes as unknown as Buffer);
+}
+
+export function toUnitEnumScVal(variant: string): xdr.ScVal {
+  return xdr.ScVal.scvVec([toSymbolScVal(variant)]);
+}
+
+export function fromUnitEnumNative<T extends string>(value: unknown): T {
+  if (Array.isArray(value) && value.length === 1 && typeof value[0] === "string") {
+    return value[0] as T;
+  }
+  if (typeof value === "string") {
+    return value as T;
+  }
+  throw new Error(`Unexpected unit enum ScVal native value: ${String(value)}`);
+}
+
+export function nullToUndefined<T>(value: T | null | undefined): T | undefined {
+  return value === null || value === undefined ? undefined : value;
 }
 
 export function toOptionScVal<T>(

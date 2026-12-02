@@ -7,11 +7,14 @@ import type {
   KycGateConfig,
   Milestone,
   MilestoneInput,
+  MilestoneStatus,
   RoadmapItem,
   TxBuildOptions,
   UpdateMetadataParams,
 } from "../types";
 import {
+  fromUnitEnumNative,
+  nullToUndefined,
   toAddressScVal,
   toBoolScVal,
   toBytesScVal,
@@ -43,8 +46,9 @@ export class CrowdfundClient {
 
   // ── Read & Query Methods ──────────────────────────────────────────────────
 
-  status(): Promise<CampaignStatus> {
-    return this.client.simulateRead<CampaignStatus>(this.contractId, "status");
+  async status(): Promise<CampaignStatus> {
+    const raw = await this.client.simulateRead<unknown>(this.contractId, "status");
+    return fromUnitEnumNative<CampaignStatus>(raw);
   }
 
   totalRaised(): Promise<bigint> {
@@ -99,29 +103,32 @@ export class CrowdfundClient {
     return this.client.simulateRead<string>(this.contractId, "token");
   }
 
-  nftContract(): Promise<string | undefined> {
-    return this.client.simulateRead<string | undefined>(
+  async nftContract(): Promise<string | undefined> {
+    const raw = await this.client.simulateRead<string | null | undefined>(
       this.contractId,
       "nft_contract"
     );
+    return nullToUndefined(raw);
   }
 
   version(): Promise<number> {
     return this.client.simulateRead<number>(this.contractId, "version");
   }
 
-  bonusGoal(): Promise<bigint | undefined> {
-    return this.client.simulateRead<bigint | undefined>(
+  async bonusGoal(): Promise<bigint | undefined> {
+    const raw = await this.client.simulateRead<bigint | null | undefined>(
       this.contractId,
       "bonus_goal"
     );
+    return nullToUndefined(raw);
   }
 
-  bonusGoalDescription(): Promise<string | undefined> {
-    return this.client.simulateRead<string | undefined>(
+  async bonusGoalDescription(): Promise<string | undefined> {
+    const raw = await this.client.simulateRead<string | null | undefined>(
       this.contractId,
       "bonus_goal_description"
     );
+    return nullToUndefined(raw);
   }
 
   bonusGoalReached(): Promise<boolean> {
@@ -377,16 +384,29 @@ export class CrowdfundClient {
 
   // ── Milestone Governance ──────────────────────────────────────────────────
 
-  milestones(): Promise<Milestone[]> {
-    return this.client.simulateRead<Milestone[]>(this.contractId, "milestones");
+  async milestones(): Promise<Milestone[]> {
+    const raw = await this.client.simulateRead<Milestone[]>(
+      this.contractId,
+      "milestones"
+    );
+    return raw.map((m) => ({
+      ...m,
+      status: fromUnitEnumNative<MilestoneStatus>(m.status),
+    }));
   }
 
-  milestone(milestoneId: number): Promise<Milestone | undefined> {
-    return this.client.simulateRead<Milestone | undefined>(
+  async milestone(milestoneId: number): Promise<Milestone | undefined> {
+    const raw = await this.client.simulateRead<Milestone | null | undefined>(
       this.contractId,
       "milestone",
       [toU32ScVal(milestoneId)]
     );
+    const m = nullToUndefined(raw);
+    if (!m) return undefined;
+    return {
+      ...m,
+      status: fromUnitEnumNative<MilestoneStatus>(m.status),
+    };
   }
 
   milestoneBasis(): Promise<bigint> {
@@ -485,11 +505,12 @@ export class CrowdfundClient {
 
   // ── KYC Gate ──────────────────────────────────────────────────────────────
 
-  kycGateConfig(): Promise<KycGateConfig | undefined> {
-    return this.client.simulateRead<KycGateConfig | undefined>(
+  async kycGateConfig(): Promise<KycGateConfig | undefined> {
+    const raw = await this.client.simulateRead<KycGateConfig | null | undefined>(
       this.contractId,
       "kyc_gate_config"
     );
+    return nullToUndefined(raw);
   }
 
   kycGatePreview(who: string, amount: bigint | number | string): Promise<boolean> {
