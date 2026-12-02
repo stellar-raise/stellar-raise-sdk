@@ -28,6 +28,12 @@ describe("errors", () => {
     ).toBe(ContractErrorCode.KycRequired);
     expect(parseContractErrorCode("Error(Contract, #999)")).toBeUndefined();
     expect(parseContractErrorCode("unrelated error")).toBeUndefined();
+    expect(
+      parseContractErrorCode({
+        amount: 1000n,
+        detail: "HostError: Error(Contract, #15)",
+      })
+    ).toBe(ContractErrorCode.BelowMinimum);
   });
 
   it("constructs typed error subclasses", () => {

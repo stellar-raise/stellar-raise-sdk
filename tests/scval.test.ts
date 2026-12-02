@@ -2,6 +2,8 @@ import { Keypair, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import {
   decodeScVal,
+  fromUnitEnumNative,
+  nullToUndefined,
   toAddressScVal,
   toBoolScVal,
   toBytesScVal,
@@ -13,6 +15,7 @@ import {
   toSymbolScVal,
   toU32ScVal,
   toU64ScVal,
+  toUnitEnumScVal,
 } from "../src/utils/scval";
 
 describe("scval utilities", () => {
@@ -53,5 +56,30 @@ describe("scval utilities", () => {
       { description: "MVP", amount: 500n },
       { description: "Mainnet", amount: 500n },
     ]);
+  });
+
+  it("handles 0x-prefixed hex, Uint8Array, invalid hex, unit enums, and nullToUndefined", () => {
+    const prefixed = decodeScVal<Buffer>(toBytesScVal("0x" + "cd".repeat(32)));
+    expect(Buffer.from(prefixed).toString("hex")).toBe("cd".repeat(32));
+
+    const raw = new Uint8Array([1, 2, 3, 4]);
+    const fromBytes = decodeScVal<Buffer>(toBytesScVal(raw));
+    expect(Array.from(fromBytes)).toEqual([1, 2, 3, 4]);
+
+    expect(() => toBytesScVal("not-hex")).toThrow(/Invalid hex/);
+    expect(() => toBytesScVal("abc")).toThrow(/Invalid hex/);
+    expect(() => toBytesScVal("")).toThrow(/Invalid hex/);
+
+    const enumScVal = toUnitEnumScVal("Active");
+    expect(decodeScVal<unknown>(enumScVal)).toEqual(["Active"]);
+    expect(fromUnitEnumNative(decodeScVal(enumScVal))).toBe("Active");
+    expect(fromUnitEnumNative("Successful")).toBe("Successful");
+
+    expect(toOptionScVal(null, toU32ScVal).switch()).toBe(
+      xdr.ScValType.scvVoid()
+    );
+    expect(nullToUndefined(null)).toBeUndefined();
+    expect(nullToUndefined(undefined)).toBeUndefined();
+    expect(nullToUndefined(0)).toBe(0);
   });
 });
