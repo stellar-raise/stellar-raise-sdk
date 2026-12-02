@@ -33,3 +33,10 @@ export const DEFAULT_TX_FEE = "100000";
 export const DEFAULT_TX_TIMEOUT_SECONDS = 30;
 export const BPS_DENOMINATOR = 10_000;
 export const STROOPS_PER_XLM = 10_000_000n;
+
+export const MAX_STRING_LEN = 256;
+export const MAX_MILESTONES = 20;
+export const MAX_ROADMAP_ITEMS = 20;
+export const MAX_STRETCH_GOALS = 10;
+export const MAX_CONTRIBUTORS = 1_000;
+export const MILESTONE_VOTING_PERIOD_SECS = 1_209_600;

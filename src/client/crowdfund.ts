@@ -2,12 +2,14 @@ import type {
   BuiltTransaction,
   CampaignStats,
   CampaignStatus,
+  CampaignSummary,
   ConfigureKycGateParams,
   InitializeCampaignParams,
   KycGateConfig,
   Milestone,
   MilestoneInput,
   MilestoneStatus,
+  PlatformConfig,
   RoadmapItem,
   TxBuildOptions,
   UpdateMetadataParams,
@@ -109,6 +111,75 @@ export class CrowdfundClient {
       "nft_contract"
     );
     return nullToUndefined(raw);
+  }
+
+  creator(): Promise<string> {
+    return this.client.simulateRead<string>(this.contractId, "creator");
+  }
+
+  admin(): Promise<string> {
+    return this.client.simulateRead<string>(this.contractId, "admin");
+  }
+
+  async platformConfig(): Promise<PlatformConfig | undefined> {
+    const raw = await this.client.simulateRead<PlatformConfig | null | undefined>(
+      this.contractId,
+      "platform_config"
+    );
+    return nullToUndefined(raw);
+  }
+
+  tokenDecimals(): Promise<number> {
+    return this.client.simulateRead<number>(this.contractId, "token_decimals");
+  }
+
+  pledgeAmount(pledger: string): Promise<bigint> {
+    return this.client.simulateRead<bigint>(this.contractId, "pledge_amount", [
+      toAddressScVal(pledger),
+    ]);
+  }
+
+  totalPledged(): Promise<bigint> {
+    return this.client.simulateRead<bigint>(this.contractId, "total_pledged");
+  }
+
+  stretchGoals(): Promise<bigint[]> {
+    return this.client.simulateRead<bigint[]>(
+      this.contractId,
+      "stretch_goals"
+    );
+  }
+
+  async getCampaignSummary(): Promise<CampaignSummary> {
+    const [
+      title,
+      description,
+      status,
+      stats,
+      deadline,
+      token,
+      creator,
+      minContribution,
+    ] = await Promise.all([
+      this.title(),
+      this.description(),
+      this.status(),
+      this.getStats(),
+      this.deadline(),
+      this.token(),
+      this.creator(),
+      this.minContribution(),
+    ]);
+    return {
+      title,
+      description,
+      status,
+      stats,
+      deadline,
+      token,
+      creator,
+      minContribution,
+    };
   }
 
   version(): Promise<number> {

@@ -212,3 +212,15 @@ export class SorobanClient {
     return this.submitSignedTx(signedXdr);
   }
 }
+
+/**
+ * Decodes the `returnValue` ScVal from a successful Soroban transaction response.
+ */
+export function decodeTransactionReturnValue<T>(
+  txResponse: rpc.Api.GetSuccessfulTransactionResponse
+): T | undefined {
+  if (!txResponse.returnValue) {
+    return undefined;
+  }
+  return scValToNative(txResponse.returnValue) as T;
+}

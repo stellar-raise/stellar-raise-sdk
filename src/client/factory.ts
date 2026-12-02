@@ -72,6 +72,26 @@ export class FactoryClient {
     return fromUnitEnumNative<FactoryCampaignStatus>(raw);
   }
 
+  async getAllCampaigns(pageSize = 50): Promise<string[]> {
+    const all: string[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await this.campaignsPage(offset, pageSize);
+      all.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return all;
+  }
+
+  async getAllActiveCampaigns(pageSize = 50): Promise<string[]> {
+    const all: string[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await this.activeCampaignsPage(offset, pageSize);
+      all.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return all;
+  }
+
   // ── Transaction Builders ──────────────────────────────────────────────────
 
   buildInitializeTx(

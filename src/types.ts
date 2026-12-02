@@ -45,6 +45,17 @@ export interface CampaignStats {
   largest_contribution: bigint;
 }
 
+export interface CampaignSummary {
+  title: string;
+  description: string;
+  status: CampaignStatus;
+  stats: CampaignStats;
+  deadline: bigint;
+  token: string;
+  creator: string;
+  minContribution: bigint;
+}
+
 export interface InitializeCampaignParams {
   admin: string;
   creator: string;
