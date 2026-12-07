@@ -15,10 +15,12 @@ Framework-agnostic TypeScript SDK for interacting with the **Stellar Raise** Sor
 ## Features
 
 - **Framework-Agnostic & Signer-Agnostic:** Built solely on `@stellar/stellar-sdk` with zero React/Next.js dependencies. Transaction builders return unsigned XDR + network passphrase so any wallet (Freighter, mobile wallets, or server `Keypair`) can sign.
-- **Typed `CrowdfundClient`:** Full coverage for campaign reads, contributions, pledges, withdrawals, pull-based refunds, milestone governance, KYC gate configuration, metadata/roadmap updates, and contract upgrades.
-- **Typed `FactoryClient`:** Paginated campaign discovery (`campaignsPage`, `activeCampaignsPage`), campaign creation (`buildCreateCampaignTx`), and moderation status management.
-- **Typed Error Parsing:** `ContractErrorCode` enum matching all 33 on-chain `ContractError` variants, human-readable messages, and `parseContractErrorCode()`.
-- **Utilities:** ScVal encoding/decoding helpers and token decimal / basis-point formatting (`toTokenUnits`, `fromTokenUnits`, `bpsToPercent`, `calculateProgressBps`).
+- **Typed `CrowdfundClient`:** Full coverage for campaign reads, contributions, pledges, withdrawals, pull-based refunds, milestone governance, KYC gate configuration, metadata/roadmap updates, contract upgrades, and typed event queries.
+- **Typed `FactoryClient`:** Paginated campaign discovery (`campaignsPage`, `activeCampaignsPage`, `getAllCampaigns`, `getAllActiveCampaigns`, `getCampaignSummaries`), campaign creation (`buildCreateCampaignTx`), moderation status management, and typed event queries.
+- **Typed Event Decoding:** Discriminated unions `CrowdfundEvent` and `FactoryEvent` with `decodeContractEvent()`, `decodeCrowdfundEvent()`, and `decodeFactoryEvent()`.
+- **Validation & Signer Utilities:** Client-side parameter validators (`validateCreateCampaignParams`, `validateInitializeParams`, `validateMilestoneSchedule`, `validateUpdateMetadataParams`), `ValidationError`, and `createKeypairSigner()`.
+- **Typed Error Parsing:** `ContractErrorCode` enum matching all 33 on-chain `ContractError` variants, human-readable messages, `parseContractErrorCode()`, `isContractError()`, and `formatStellarRaiseError()`.
+- **Utilities:** ScVal encoding/decoding helpers and token decimal / basis-point / platform-fee formatting (`toTokenUnits`, `fromTokenUnits`, `bpsToPercent`, `calculateProgressBps`, `calculatePlatformFee`).
 
 ---
 
@@ -70,26 +72,50 @@ const result = await crowdfund.client.signAndSubmit(
 ### 3. Sign & Submit with a Keypair (Node.js / Scripts)
 
 ```ts
-import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { FactoryClient, toTokenUnits } from "@stellar-raise/sdk";
+import { Keypair } from "@stellar/stellar-sdk";
+import {
+  FactoryClient,
+  createKeypairSigner,
+  toTokenUnits,
+  validateCreateCampaignParams,
+} from "@stellar-raise/sdk";
 
 const keypair = Keypair.fromSecret(process.env.CREATOR_SECRET!);
 const factory = new FactoryClient("C_FACTORY...", { network: "testnet" });
 
-const builtTx = await factory.buildCreateCampaignTx({
+const params = {
   creator: keypair.publicKey(),
   token: "C_TOKEN...",
   goal: toTokenUnits("1000"),
   deadline: Math.floor(Date.now() / 1000) + 86_400 * 30,
   wasmHash: process.env.CROWDFUND_WASM_HASH!,
   minContribution: toTokenUnits("5"),
+};
+validateCreateCampaignParams(params);
+
+const builtTx = await factory.buildCreateCampaignTx(params);
+await factory.client.signAndSubmit(builtTx, createKeypairSigner(keypair));
+```
+
+### 4. Query & Decode Contract Events
+
+```ts
+import { CrowdfundClient, FactoryClient } from "@stellar-raise/sdk";
+
+const crowdfund = new CrowdfundClient("C_CAMPAIGN...", { network: "testnet" });
+const { events, cursor } = await crowdfund.getEvents({
+  startLedger: 1_000_000,
+  limit: 50,
 });
 
-await factory.client.signAndSubmit(builtTx, async (xdr, { networkPassphrase }) => {
-  const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase);
-  tx.sign(keypair);
-  return tx.toXDR();
-});
+for (const event of events) {
+  if (event.type === "contributed") {
+    console.log(event.backer, event.amount, event.totalRaised);
+  }
+}
+
+const factory = new FactoryClient("C_FACTORY...", { network: "testnet" });
+const factoryPage = await factory.getEvents({ cursor });
 ```
 
 ---
@@ -102,31 +128,43 @@ await factory.client.signAndSubmit(builtTx, async (xdr, { networkPassphrase }) =
 - `simulateRead(contractId, method, args?, sourcePublicKey?)`
 - `buildContractCallTx(contractId, method, args, sourcePublicKey, options?)`
 - `submitSignedTx(signedXdr, pollIntervalMs?, maxAttempts?)`
-- `signAndSubmit(builtTx, signFn)`
+- `signAndSubmit(builtTx, signFn, options?)`
+- `getContractEvents(contractId, options)`
+- `decodeTransactionReturnValue(txResponse)`
 
 ### `CrowdfundClient`
 
-- **Reads:** `status`, `totalRaised`, `goal`, `deadline`, `contribution`, `contributors`, `minContribution`, `getStats`, `title`, `description`, `socials`, `token`, `nftContract`, `version`, `bonusGoal`, `bonusGoalDescription`, `bonusGoalReached`, `bonusGoalProgressBps`, `roadmap`, `currentMilestone`, `milestones`, `milestone`, `milestoneBasis`, `hasVotedMilestone`, `hasClaimedMilestoneRefund`, `kycGateConfig`, `kycGatePreview`.
+- **Reads:** `status`, `totalRaised`, `goal`, `deadline`, `contribution`, `contributors`, `minContribution`, `getStats`, `title`, `description`, `socials`, `token`, `nftContract`, `creator`, `admin`, `platformConfig`, `tokenDecimals`, `pledgeAmount`, `totalPledged`, `stretchGoals`, `getCampaignSummary`, `version`, `bonusGoal`, `bonusGoalDescription`, `bonusGoalReached`, `bonusGoalProgressBps`, `roadmap`, `currentMilestone`, `milestones`, `milestone`, `milestoneBasis`, `hasVotedMilestone`, `hasClaimedMilestoneRefund`, `kycGateConfig`, `kycGatePreview`, `getEvents`.
 - **Transaction Builders:** `buildInitializeTx`, `buildContributeTx`, `buildPledgeTx`, `buildCollectPledgesTx`, `buildWithdrawTx`, `buildRefundTx`, `buildRefundSingleTx`, `buildCancelTx`, `buildKeepAliveTx`, `buildUpdateMetadataTx`, `buildAddRoadmapItemTx`, `buildAddStretchGoalTx`, `buildSetNftContractTx`, `buildUpgradeTx`, `buildRollbackUpgradeTx`, `buildProposeMilestonesTx`, `buildVoteMilestoneTx`, `buildFinalizeMilestoneVoteTx`, `buildReleaseMilestoneTx`, `buildClaimMilestoneRefundTx`, `buildConfigureKycGateTx`, `buildSetKycGateEnabledTx`.
 
 ### `FactoryClient`
 
-- **Reads:** `admin`, `campaigns`, `campaignCount`, `campaignsPage(offset, limit)`, `activeCampaignsPage(offset, limit)`, `campaignStatus(campaign)`.
+- **Reads:** `admin`, `campaigns`, `campaignCount`, `campaignsPage(offset, limit)`, `activeCampaignsPage(offset, limit)`, `campaignStatus(campaign)`, `getAllCampaigns(pageSize?)`, `getAllActiveCampaigns(pageSize?)`, `getCampaignClient(campaignId)`, `getCampaignSummaries(options?)`, `getEvents(options)`.
 - **Transaction Builders:** `buildInitializeTx`, `buildCreateCampaignTx`, `buildSetCampaignStatusTx`.
 
-### Error Handling
+### Validation, Fees & Error Handling
 
 ```ts
 import {
   ContractErrorCode,
-  ContractInvocationError,
+  ValidationError,
+  calculatePlatformFee,
+  formatStellarRaiseError,
+  isContractError,
+  validateMilestoneSchedule,
 } from "@stellar-raise/sdk";
 
 try {
+  validateMilestoneSchedule([{ description: "Phase 1", amount: 500n }], 500n);
+  const { fee, creatorPayout } = calculatePlatformFee(1_000_000n, 250);
   await crowdfund.client.signAndSubmit(builtTx, sign);
 } catch (err) {
-  if (err instanceof ContractInvocationError && err.code === ContractErrorCode.KycRequired) {
+  if (err instanceof ValidationError) {
+    console.error("Invalid field:", err.field, err.message);
+  } else if (isContractError(err, ContractErrorCode.KycRequired)) {
     // Prompt user to complete KYC verification
+  } else {
+    console.error(formatStellarRaiseError(err));
   }
 }
 ```
