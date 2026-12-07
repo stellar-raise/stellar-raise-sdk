@@ -6,6 +6,7 @@ import {
 } from "../events";
 import type {
   BuiltTransaction,
+  CampaignSummary,
   CreateCampaignParams,
   FactoryCampaignStatus,
   TxBuildOptions,
@@ -22,7 +23,18 @@ import {
   toU64ScVal,
   toUnitEnumScVal,
 } from "../utils/scval";
+import { CrowdfundClient } from "./crowdfund";
 import { SorobanClient, type SorobanClientConfig } from "./soroban";
+
+export interface CampaignSummaryWithId extends CampaignSummary {
+  contractId: string;
+}
+
+export interface GetCampaignSummariesOptions {
+  activeOnly?: boolean;
+  pageSize?: number;
+  concurrency?: number;
+}
 
 export class FactoryClient {
   readonly contractId: string;
@@ -79,6 +91,9 @@ export class FactoryClient {
   }
 
   async getAllCampaigns(pageSize = 50): Promise<string[]> {
+    if (!Number.isInteger(pageSize) || pageSize <= 0) {
+      throw new RangeError("pageSize must be a positive integer");
+    }
     const all: string[] = [];
     for (let offset = 0; ; offset += pageSize) {
       const page = await this.campaignsPage(offset, pageSize);
@@ -89,6 +104,9 @@ export class FactoryClient {
   }
 
   async getAllActiveCampaigns(pageSize = 50): Promise<string[]> {
+    if (!Number.isInteger(pageSize) || pageSize <= 0) {
+      throw new RangeError("pageSize must be a positive integer");
+    }
     const all: string[] = [];
     for (let offset = 0; ; offset += pageSize) {
       const page = await this.activeCampaignsPage(offset, pageSize);
@@ -96,6 +114,44 @@ export class FactoryClient {
       if (page.length < pageSize) break;
     }
     return all;
+  }
+
+  getCampaignClient(campaignId: string): CrowdfundClient {
+    return new CrowdfundClient(campaignId, this.client);
+  }
+
+  async getCampaignSummaries(
+    options: GetCampaignSummariesOptions = {}
+  ): Promise<CampaignSummaryWithId[]> {
+    const { activeOnly = true, pageSize = 50, concurrency = 5 } = options;
+    if (!Number.isInteger(concurrency) || concurrency <= 0) {
+      throw new RangeError("concurrency must be a positive integer");
+    }
+
+    const addresses = activeOnly
+      ? await this.getAllActiveCampaigns(pageSize)
+      : await this.getAllCampaigns(pageSize);
+
+    if (addresses.length === 0) {
+      return [];
+    }
+
+    const results = new Array<CampaignSummaryWithId>(addresses.length);
+    let nextIndex = 0;
+
+    const worker = async () => {
+      while (nextIndex < addresses.length) {
+        const index = nextIndex++;
+        const contractId = addresses[index]!;
+        const summary = await this.getCampaignClient(contractId).getCampaignSummary();
+        results[index] = { contractId, ...summary };
+      }
+    };
+
+    const workerCount = Math.min(concurrency, addresses.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+    return results;
   }
 
   async getEvents(

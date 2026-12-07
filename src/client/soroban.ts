@@ -31,6 +31,11 @@ export interface SorobanClientConfig {
   defaultTimeoutSeconds?: number;
 }
 
+export interface SubmitTxOptions {
+  pollIntervalMs?: number;
+  maxAttempts?: number;
+}
+
 const READ_DUMMY_PUBLIC_KEY = Keypair.random().publicKey();
 
 export function resolveNetworkConfig(
@@ -205,11 +210,19 @@ export class SorobanClient {
    */
   async signAndSubmit(
     builtTx: BuiltTransaction,
-    sign: SignerFn
+    sign: SignerFn,
+    options?: SubmitTxOptions
   ): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
     const signedXdr = await sign(builtTx.xdr, {
       networkPassphrase: builtTx.networkPassphrase,
     });
+    if (options) {
+      return this.submitSignedTx(
+        signedXdr,
+        options.pollIntervalMs,
+        options.maxAttempts
+      );
+    }
     return this.submitSignedTx(signedXdr);
   }
 

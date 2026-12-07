@@ -195,6 +195,13 @@ describe("SorobanClient", () => {
       networkPassphrase: client.networkPassphrase,
     });
     expect(submitSpy).toHaveBeenCalledWith("SIGNED_XDR");
+
+    await client.signAndSubmit(
+      { xdr: "UNSIGNED_XDR", networkPassphrase: client.networkPassphrase },
+      signer,
+      { pollIntervalMs: 500, maxAttempts: 5 }
+    );
+    expect(submitSpy).toHaveBeenLastCalledWith("SIGNED_XDR", 500, 5);
   });
 
   it("decodeTransactionReturnValue handles missing returnValue", () => {

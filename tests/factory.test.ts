@@ -71,4 +71,78 @@ describe("FactoryClient", () => {
     ]);
     expect(lastCall[3]).toBe(admin);
   });
+
+  it("validates pageSize/concurrency and fetches campaign summaries with bounded concurrency", async () => {
+    const client = new SorobanClient({ network: "testnet" });
+    const factory = new FactoryClient(factoryId, client);
+
+    await expect(factory.getAllCampaigns(0)).rejects.toThrow(RangeError);
+    await expect(factory.getAllActiveCampaigns(-5)).rejects.toThrow(RangeError);
+    await expect(
+      factory.getCampaignSummaries({ concurrency: 0 })
+    ).rejects.toThrow(RangeError);
+
+    const crowdfund = factory.getCampaignClient("C1");
+    expect(crowdfund.contractId).toBe("C1");
+    expect(crowdfund.client).toBe(client);
+
+    vi.spyOn(factory, "getAllActiveCampaigns").mockResolvedValue([
+      "C1",
+      "C2",
+      "C3",
+    ]);
+    const getAllSpy = vi
+      .spyOn(factory, "getAllCampaigns")
+      .mockResolvedValue(["C1", "C2", "C3", "C4"]);
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    vi.spyOn(factory, "getCampaignClient").mockImplementation((id) => {
+      return {
+        getCampaignSummary: async () => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((r) => setTimeout(r, 5));
+          inFlight--;
+          return {
+            title: `Title ${id}`,
+            description: `Desc ${id}`,
+            status: "Active" as const,
+            stats: {
+              total_raised: 100n,
+              goal: 1000n,
+              progress_bps: 1000,
+              contributor_count: 1,
+              average_contribution: 100n,
+              largest_contribution: 100n,
+            },
+            deadline: 1_800_000_000n,
+            token,
+            creator,
+            minContribution: 10n,
+          };
+        },
+      } as never;
+    });
+
+    const activeSummaries = await factory.getCampaignSummaries({
+      concurrency: 2,
+    });
+    expect(maxInFlight).toBeLessThanOrEqual(2);
+    expect(activeSummaries.map((s) => s.contractId)).toEqual(["C1", "C2", "C3"]);
+    expect(activeSummaries[1]?.title).toBe("Title C2");
+
+    const allSummaries = await factory.getCampaignSummaries({
+      activeOnly: false,
+      pageSize: 10,
+      concurrency: 2,
+    });
+    expect(getAllSpy).toHaveBeenCalledWith(10);
+    expect(allSummaries.map((s) => s.contractId)).toEqual([
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+    ]);
+  });
 });
