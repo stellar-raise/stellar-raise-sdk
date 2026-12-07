@@ -20,6 +20,7 @@ import {
   SimulationError,
   parseContractErrorCode,
 } from "../errors";
+import type { GetContractEventsOptions } from "../events";
 import type { BuiltTransaction, SignerFn, TxBuildOptions } from "../types";
 
 export interface SorobanClientConfig {
@@ -210,6 +211,38 @@ export class SorobanClient {
       networkPassphrase: builtTx.networkPassphrase,
     });
     return this.submitSignedTx(signedXdr);
+  }
+
+  /**
+   * Fetches raw Soroban contract events for a given contract ID.
+   */
+  getContractEvents(
+    contractId: string,
+    options: GetContractEventsOptions
+  ): Promise<rpc.Api.GetEventsResponse> {
+    const filter: rpc.Api.EventFilter = {
+      type: "contract",
+      contractIds: [contractId],
+      ...(options.topics ? { topics: options.topics } : {}),
+    };
+
+    const request: rpc.Api.GetEventsRequest =
+      "cursor" in options && options.cursor !== undefined
+        ? {
+            filters: [filter],
+            cursor: options.cursor,
+            ...(options.limit !== undefined ? { limit: options.limit } : {}),
+          }
+        : {
+            filters: [filter],
+            startLedger: options.startLedger,
+            ...(options.endLedger !== undefined
+              ? { endLedger: options.endLedger }
+              : {}),
+            ...(options.limit !== undefined ? { limit: options.limit } : {}),
+          };
+
+    return this.server.getEvents(request);
   }
 }
 

@@ -1,3 +1,9 @@
+import {
+  type CrowdfundEvent,
+  type DecodedEventsPage,
+  type GetContractEventsOptions,
+  decodeCrowdfundEvent,
+} from "../events";
 import type {
   BuiltTransaction,
   CampaignStats,
@@ -179,6 +185,25 @@ export class CrowdfundClient {
       token,
       creator,
       minContribution,
+    };
+  }
+
+  async getEvents(
+    options: GetContractEventsOptions
+  ): Promise<DecodedEventsPage<CrowdfundEvent>> {
+    const response = await this.client.getContractEvents(this.contractId, options);
+    const events: CrowdfundEvent[] = [];
+    for (const raw of response.events) {
+      const decoded = decodeCrowdfundEvent(raw);
+      if (decoded) {
+        events.push(decoded);
+      }
+    }
+    return {
+      events,
+      cursor: response.cursor,
+      latestLedger: response.latestLedger,
+      oldestLedger: response.oldestLedger,
     };
   }
 

@@ -1,3 +1,9 @@
+import {
+  type DecodedEventsPage,
+  type FactoryEvent,
+  type GetContractEventsOptions,
+  decodeFactoryEvent,
+} from "../events";
 import type {
   BuiltTransaction,
   CreateCampaignParams,
@@ -90,6 +96,25 @@ export class FactoryClient {
       if (page.length < pageSize) break;
     }
     return all;
+  }
+
+  async getEvents(
+    options: GetContractEventsOptions
+  ): Promise<DecodedEventsPage<FactoryEvent>> {
+    const response = await this.client.getContractEvents(this.contractId, options);
+    const events: FactoryEvent[] = [];
+    for (const raw of response.events) {
+      const decoded = decodeFactoryEvent(raw);
+      if (decoded) {
+        events.push(decoded);
+      }
+    }
+    return {
+      events,
+      cursor: response.cursor,
+      latestLedger: response.latestLedger,
+      oldestLedger: response.oldestLedger,
+    };
   }
 
   // ── Transaction Builders ──────────────────────────────────────────────────
