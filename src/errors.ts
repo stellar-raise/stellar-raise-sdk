@@ -102,6 +102,16 @@ export class SimulationError extends StellarRaiseError {
   }
 }
 
+export class ValidationError extends StellarRaiseError {
+  readonly field?: string;
+
+  constructor(message: string, field?: string) {
+    super(message);
+    this.name = "ValidationError";
+    this.field = field;
+  }
+}
+
 function safeErrorToText(error: unknown): string {
   if (typeof error === "string") return error;
   if (error instanceof Error) return error.message;
