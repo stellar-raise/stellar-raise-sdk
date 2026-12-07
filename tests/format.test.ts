@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bpsToPercent,
+  calculatePlatformFee,
   calculateProgressBps,
   fromTokenUnits,
   toTokenUnits,
@@ -32,5 +33,23 @@ describe("format utilities", () => {
     expect(bpsToPercent(10_000)).toBe(100);
     expect(calculateProgressBps(500n, 1000n)).toBe(5000);
     expect(calculateProgressBps(100n, 0n)).toBe(0);
+  });
+
+  it("validates token decimals and calculates platform fees", () => {
+    expect(toTokenUnits("123", 0)).toBe(123n);
+    expect(fromTokenUnits(123n, 0)).toBe("123");
+    expect(() => toTokenUnits("1", -1)).toThrow(RangeError);
+    expect(() => fromTokenUnits(1n, 1.5)).toThrow(RangeError);
+
+    expect(calculatePlatformFee(1_000_000n, 250)).toEqual({
+      fee: 25_000n,
+      creatorPayout: 975_000n,
+    });
+    expect(calculatePlatformFee(100n, 0)).toEqual({
+      fee: 0n,
+      creatorPayout: 100n,
+    });
+    expect(() => calculatePlatformFee(-1n, 250)).toThrow(RangeError);
+    expect(() => calculatePlatformFee(100n, 10_000)).toThrow(RangeError);
   });
 });

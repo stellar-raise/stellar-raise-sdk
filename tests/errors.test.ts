@@ -5,6 +5,9 @@ import {
   ContractInvocationError,
   SimulationError,
   StellarRaiseError,
+  ValidationError,
+  formatStellarRaiseError,
+  isContractError,
   parseContractErrorCode,
 } from "../src/errors";
 
@@ -49,5 +52,31 @@ describe("errors", () => {
     const sim = new SimulationError("Sim failed", "err");
     expect(sim).toBeInstanceOf(StellarRaiseError);
     expect(sim.name).toBe("SimulationError");
+
+    const val = new ValidationError("Invalid goal", "goal");
+    expect(val).toBeInstanceOf(StellarRaiseError);
+    expect(val.name).toBe("ValidationError");
+    expect(val.field).toBe("goal");
+  });
+
+  it("checks and formats errors with isContractError and formatStellarRaiseError", () => {
+    const kycErr = new ContractInvocationError(
+      "raw message",
+      ContractErrorCode.KycRequired
+    );
+    expect(isContractError(kycErr)).toBe(true);
+    expect(isContractError(kycErr, ContractErrorCode.KycRequired)).toBe(true);
+    expect(isContractError(kycErr, ContractErrorCode.Unauthorized)).toBe(false);
+    expect(isContractError(new Error("other"))).toBe(false);
+
+    expect(formatStellarRaiseError(kycErr)).toBe(
+      CONTRACT_ERROR_MESSAGES[ContractErrorCode.KycRequired]
+    );
+    expect(
+      formatStellarRaiseError(new ContractInvocationError("Timed out"))
+    ).toBe("Timed out");
+    expect(formatStellarRaiseError(new Error("RPC down"))).toBe("RPC down");
+    expect(formatStellarRaiseError("plain error")).toBe("plain error");
+    expect(formatStellarRaiseError(42)).toBe("42");
   });
 });

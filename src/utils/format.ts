@@ -4,6 +4,9 @@ import { BPS_DENOMINATOR } from "../constants";
  * Converts a human-readable decimal amount (e.g. `"12.5"`) into integer token base units.
  */
 export function toTokenUnits(amount: string | number, decimals = 7): bigint {
+  if (!Number.isInteger(decimals) || decimals < 0) {
+    throw new RangeError(`Invalid token decimals: ${decimals}`);
+  }
   const raw =
     typeof amount === "number" && Number.isFinite(amount)
       ? amount.toFixed(decimals + 2).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
@@ -31,6 +34,9 @@ export function toTokenUnits(amount: string | number, decimals = 7): bigint {
  * Formats integer token base units into a trimmed decimal string.
  */
 export function fromTokenUnits(amount: bigint, decimals = 7): string {
+  if (!Number.isInteger(decimals) || decimals < 0) {
+    throw new RangeError(`Invalid token decimals: ${decimals}`);
+  }
   const negative = amount < 0n;
   const abs = negative ? -amount : amount;
   const str = abs.toString().padStart(decimals + 1, "0");
@@ -48,4 +54,32 @@ export function bpsToPercent(bps: number): number {
 export function calculateProgressBps(raised: bigint, goal: bigint): number {
   if (goal <= 0n) return 0;
   return Number((raised * BigInt(BPS_DENOMINATOR)) / goal);
+}
+
+export interface PlatformFeeBreakdown {
+  fee: bigint;
+  creatorPayout: bigint;
+}
+
+/**
+ * Computes the platform fee and remaining creator payout matching the
+ * on-chain crowdfund contract's floor-division formula.
+ */
+export function calculatePlatformFee(
+  amount: bigint,
+  feeBps: number
+): PlatformFeeBreakdown {
+  if (amount < 0n) {
+    throw new RangeError("Amount must be non-negative.");
+  }
+  if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps >= BPS_DENOMINATOR) {
+    throw new RangeError(
+      `feeBps must be an integer between 0 and ${BPS_DENOMINATOR - 1}.`
+    );
+  }
+  const fee = (amount * BigInt(feeBps)) / BigInt(BPS_DENOMINATOR);
+  return {
+    fee,
+    creatorPayout: amount - fee,
+  };
 }

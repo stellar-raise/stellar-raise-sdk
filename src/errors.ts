@@ -140,3 +140,36 @@ export function parseContractErrorCode(error: unknown): ContractErrorCode | unde
   }
   return undefined;
 }
+
+/**
+ * Type guard checking whether an unknown error is a `ContractInvocationError`
+ * (optionally matching a specific `ContractErrorCode`).
+ */
+export function isContractError(
+  error: unknown,
+  code?: ContractErrorCode
+): error is ContractInvocationError {
+  if (!(error instanceof ContractInvocationError)) {
+    return false;
+  }
+  return code === undefined || error.code === code;
+}
+
+/**
+ * Formats any SDK, contract, or unknown error into a human-readable message.
+ */
+export function formatStellarRaiseError(error: unknown): string {
+  if (error instanceof ContractInvocationError) {
+    if (error.code !== undefined && error.code in CONTRACT_ERROR_MESSAGES) {
+      return CONTRACT_ERROR_MESSAGES[error.code];
+    }
+    return error.message;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  return String(error);
+}
