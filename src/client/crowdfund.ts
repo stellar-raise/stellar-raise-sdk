@@ -445,6 +445,14 @@ export class CrowdfundClient {
     description: string,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    if (BigInt(date) <= 0n) {
+      throw new RangeError("Roadmap date must be greater than zero.");
+    }
+    if (description.trim().length === 0 || description.length > 256) {
+      throw new RangeError(
+        "Roadmap description must be non-empty and at most 256 characters."
+      );
+    }
     return this.client.buildContractCallTx(
       this.contractId,
       "add_roadmap_item",
@@ -459,6 +467,7 @@ export class CrowdfundClient {
     milestone: bigint | number | string,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validatePositiveAmount(milestone, "milestone");
     return this.client.buildContractCallTx(
       this.contractId,
       "add_stretch_goal",
@@ -478,6 +487,19 @@ export class CrowdfundClient {
       "set_nft_contract",
       [toAddressScVal(creator), toAddressScVal(nftContract)],
       creator,
+      options
+    );
+  }
+
+  buildClaimNftTx(
+    contributor: string,
+    options?: TxBuildOptions
+  ): Promise<BuiltTransaction> {
+    return this.client.buildContractCallTx(
+      this.contractId,
+      "claim_nft",
+      [toAddressScVal(contributor)],
+      contributor,
       options
     );
   }
@@ -657,6 +679,17 @@ export class CrowdfundClient {
     config: ConfigureKycGateParams,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    if (BigInt(config.threshold) < 0n) {
+      throw new RangeError("KYC threshold must be non-negative.");
+    }
+    if (
+      config.jurisdiction.trim().length === 0 ||
+      config.jurisdiction.length > 32
+    ) {
+      throw new RangeError(
+        "KYC jurisdiction must be a non-empty symbol of at most 32 characters."
+      );
+    }
     return this.client.buildContractCallTx(
       this.contractId,
       "configure_kyc_gate",

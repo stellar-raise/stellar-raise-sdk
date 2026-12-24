@@ -175,7 +175,16 @@ export class SorobanClient {
     }
 
     const tx = TransactionBuilder.fromXDR(signedXdr, this.networkPassphrase);
-    const sendResult = await this.server.sendTransaction(tx);
+    let sendResult = await this.server.sendTransaction(tx);
+    let sendAttempts = 0;
+    const maxSendRetries = 3;
+    while (sendResult.status === "TRY_AGAIN_LATER" && sendAttempts < maxSendRetries) {
+      sendAttempts++;
+      if (pollIntervalMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+      }
+      sendResult = await this.server.sendTransaction(tx);
+    }
 
     if (
       sendResult.status === "ERROR" ||

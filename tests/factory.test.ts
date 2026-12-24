@@ -145,4 +145,34 @@ describe("FactoryClient", () => {
       "C4",
     ]);
   });
+
+  it("supports settled mode in getCampaignSummaries to skip failing campaigns", async () => {
+    const client = new SorobanClient({ network: "testnet" });
+    const factory = new FactoryClient("CFACTORY", client);
+    vi.spyOn(factory, "getAllActiveCampaigns").mockResolvedValue(["C1", "C2", "C3"]);
+
+    vi.spyOn(factory, "getCampaignClient").mockImplementation((contractId) => {
+      return {
+        async getCampaignSummary() {
+          if (contractId === "C2") {
+            throw new Error("RPC timeout");
+          }
+          return {
+            status: "Active",
+            totalRaised: 100n,
+            goal: 1000n,
+            deadline: 1700000000n,
+            progressBps: 1000,
+            title: `Title ${contractId}`,
+            token: "CTOKEN",
+            creator: "GCREATOR",
+            minContribution: 10n,
+          };
+        },
+      } as never;
+    });
+
+    const settled = await factory.getCampaignSummaries({ settled: true });
+    expect(settled.map((s) => s.contractId)).toEqual(["C1", "C3"]);
+  });
 });

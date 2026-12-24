@@ -192,4 +192,44 @@ describe("CrowdfundClient", () => {
       minContribution: 10n,
     });
   });
+
+  it("validates roadmap, stretch goal, kyc gate, and builds claim_nft tx", async () => {
+    const client = new SorobanClient({ network: "testnet" });
+    const buildTx = vi.spyOn(client, "buildContractCallTx").mockResolvedValue({
+      xdr: "AAAA",
+      networkPassphrase: client.networkPassphrase,
+    });
+    const crowdfund = new CrowdfundClient(
+      "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      client
+    );
+    const user = Keypair.random().publicKey();
+
+    expect(() => crowdfund.buildAddRoadmapItemTx(user, 0, "Launch")).toThrow(RangeError);
+    expect(() => crowdfund.buildAddRoadmapItemTx(user, 100, "   ")).toThrow(RangeError);
+    expect(() => crowdfund.buildAddStretchGoalTx(user, 0)).toThrow();
+    expect(() =>
+      crowdfund.buildConfigureKycGateTx(user, {
+        verifier: user,
+        threshold: -1n,
+        jurisdiction: "US",
+      })
+    ).toThrow(RangeError);
+    expect(() =>
+      crowdfund.buildConfigureKycGateTx(user, {
+        verifier: user,
+        threshold: 100n,
+        jurisdiction: " ",
+      })
+    ).toThrow(RangeError);
+
+    await crowdfund.buildClaimNftTx(user);
+    expect(buildTx).toHaveBeenLastCalledWith(
+      "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM",
+      "claim_nft",
+      expect.any(Array),
+      user,
+      undefined
+    );
+  });
 });
