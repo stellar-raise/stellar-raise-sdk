@@ -1,5 +1,25 @@
 import { BPS_DENOMINATOR } from "../constants";
 
+function expandNumberString(value: number): string {
+  const str = String(value);
+  if (!/[eE]/.test(str)) {
+    return str;
+  }
+  const match = str.match(/^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/);
+  if (!match) return str;
+  const [, sign = "", whole = "0", frac = "", expStr = "0"] = match;
+  const exp = Number(expStr);
+  const digits = `${whole}${frac}`;
+  const decimalPos = whole.length + exp;
+  if (decimalPos <= 0) {
+    return `${sign}0.${"0".repeat(-decimalPos)}${digits}`;
+  }
+  if (decimalPos >= digits.length) {
+    return `${sign}${digits}${"0".repeat(decimalPos - digits.length)}`;
+  }
+  return `${sign}${digits.slice(0, decimalPos)}.${digits.slice(decimalPos)}`;
+}
+
 /**
  * Converts a human-readable decimal amount (e.g. `"12.5"`) into integer token base units.
  */
@@ -7,10 +27,19 @@ export function toTokenUnits(amount: string | number, decimals = 7): bigint {
   if (!Number.isInteger(decimals) || decimals < 0) {
     throw new RangeError(`Invalid token decimals: ${decimals}`);
   }
-  const raw =
-    typeof amount === "number" && Number.isFinite(amount)
-      ? amount.toFixed(decimals + 2).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
+  if (typeof amount === "number") {
+    if (!Number.isFinite(amount)) {
+      throw new Error(`Invalid token amount: "${amount}"`);
+    }
+  }
+  let raw =
+    typeof amount === "number"
+      ? expandNumberString(amount)
       : String(amount).trim();
+
+  // Normalize shorthand decimals like ".5" -> "0.5" or "1." -> "1"
+  raw = raw.replace(/^(-?)\./, "$10.").replace(/\.$/, "");
+
   if (!/^-?\d+(\.\d+)?$/.test(raw)) {
     throw new Error(`Invalid token amount: "${amount}"`);
   }

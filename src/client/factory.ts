@@ -23,6 +23,7 @@ import {
   toU64ScVal,
   toUnitEnumScVal,
 } from "../utils/scval";
+import { validateCreateCampaignParams } from "../utils/validation";
 import { CrowdfundClient } from "./crowdfund";
 import { SorobanClient, type SorobanClientConfig } from "./soroban";
 
@@ -34,6 +35,8 @@ export interface GetCampaignSummariesOptions {
   activeOnly?: boolean;
   pageSize?: number;
   concurrency?: number;
+  /** When true, campaigns that fail RPC simulation are skipped instead of rejecting the whole batch. */
+  settled?: boolean;
 }
 
 export class FactoryClient {
@@ -123,7 +126,12 @@ export class FactoryClient {
   async getCampaignSummaries(
     options: GetCampaignSummariesOptions = {}
   ): Promise<CampaignSummaryWithId[]> {
-    const { activeOnly = true, pageSize = 50, concurrency = 5 } = options;
+    const {
+      activeOnly = true,
+      pageSize = 50,
+      concurrency = 5,
+      settled = false,
+    } = options;
     if (!Number.isInteger(concurrency) || concurrency <= 0) {
       throw new RangeError("concurrency must be a positive integer");
     }
@@ -136,22 +144,28 @@ export class FactoryClient {
       return [];
     }
 
-    const results = new Array<CampaignSummaryWithId>(addresses.length);
+    const results = new Array<CampaignSummaryWithId | undefined>(addresses.length);
     let nextIndex = 0;
 
     const worker = async () => {
       while (nextIndex < addresses.length) {
         const index = nextIndex++;
         const contractId = addresses[index]!;
-        const summary = await this.getCampaignClient(contractId).getCampaignSummary();
-        results[index] = { contractId, ...summary };
+        try {
+          const summary = await this.getCampaignClient(contractId).getCampaignSummary();
+          results[index] = { contractId, ...summary };
+        } catch (err) {
+          if (!settled) {
+            throw err;
+          }
+        }
       }
     };
 
     const workerCount = Math.min(concurrency, addresses.length);
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
-    return results;
+    return results.filter((item): item is CampaignSummaryWithId => item !== undefined);
   }
 
   async getEvents(
@@ -171,6 +185,26 @@ export class FactoryClient {
       latestLedger: response.latestLedger,
       oldestLedger: response.oldestLedger,
     };
+  }
+
+  /**
+   * Automatically paginates through all matching factory events.
+   */
+  async getAllEvents(
+    options: GetContractEventsOptions,
+    maxPages = 100
+  ): Promise<FactoryEvent[]> {
+    const all: FactoryEvent[] = [];
+    let currentOptions: GetContractEventsOptions = options;
+    for (let page = 0; page < maxPages; page++) {
+      const res = await this.getEvents(currentOptions);
+      all.push(...res.events);
+      if (!res.cursor || res.events.length === 0) {
+        break;
+      }
+      currentOptions = { cursor: res.cursor, limit: options.limit };
+    }
+    return all;
   }
 
   // ── Transaction Builders ──────────────────────────────────────────────────
@@ -193,6 +227,7 @@ export class FactoryClient {
     params: CreateCampaignParams,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validateCreateCampaignParams(params);
     return this.client.buildContractCallTx(
       this.contractId,
       "create_campaign",

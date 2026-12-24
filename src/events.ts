@@ -150,6 +150,12 @@ export type CrowdfundEvent =
     })
   | (ContractEventMeta & {
       contract: "crowdfund";
+      type: "rollback";
+      admin: string;
+      restoredHash: Uint8Array;
+    })
+  | (ContractEventMeta & {
+      contract: "crowdfund";
       type: "keep_alive";
     });
 
@@ -504,6 +510,18 @@ export function decodeContractEvent(
         admin: String(data[0]),
         currentWasmHash,
         newWasmHash,
+      };
+    }
+    case "rollback": {
+      if (!Array.isArray(data) || data.length < 2) return undefined;
+      const restoredHash = toUint8Array(data[1]);
+      if (!restoredHash) return undefined;
+      return {
+        ...meta,
+        contract: "crowdfund",
+        type: "rollback",
+        admin: String(data[0]),
+        restoredHash,
       };
     }
     case "keep_alive":

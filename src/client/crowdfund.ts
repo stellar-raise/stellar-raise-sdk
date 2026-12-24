@@ -35,6 +35,13 @@ import {
   toU32ScVal,
   toU64ScVal,
 } from "../utils/scval";
+import {
+  validateInitializeParams,
+  validateMilestoneSchedule,
+  validatePositiveAmount,
+  validateUpdateMetadataParams,
+  validateWasmHash,
+} from "../utils/validation";
 import { SorobanClient, type SorobanClientConfig } from "./soroban";
 
 export class CrowdfundClient {
@@ -207,6 +214,27 @@ export class CrowdfundClient {
     };
   }
 
+  /**
+   * Automatically paginates through all matching crowdfund events from `startLedger`
+   * (or `cursor`) until no further events are returned.
+   */
+  async getAllEvents(
+    options: GetContractEventsOptions,
+    maxPages = 100
+  ): Promise<CrowdfundEvent[]> {
+    const all: CrowdfundEvent[] = [];
+    let currentOptions: GetContractEventsOptions = options;
+    for (let page = 0; page < maxPages; page++) {
+      const res = await this.getEvents(currentOptions);
+      all.push(...res.events);
+      if (!res.cursor || res.events.length === 0) {
+        break;
+      }
+      currentOptions = { cursor: res.cursor, limit: options.limit };
+    }
+    return all;
+  }
+
   version(): Promise<number> {
     return this.client.simulateRead<number>(this.contractId, "version");
   }
@@ -259,6 +287,7 @@ export class CrowdfundClient {
     params: InitializeCampaignParams,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validateInitializeParams(params);
     return this.client.buildContractCallTx(
       this.contractId,
       "initialize",
@@ -284,6 +313,7 @@ export class CrowdfundClient {
     amount: bigint | number | string,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validatePositiveAmount(amount, "amount");
     return this.client.buildContractCallTx(
       this.contractId,
       "contribute",
@@ -298,6 +328,7 @@ export class CrowdfundClient {
     amount: bigint | number | string,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validatePositiveAmount(amount, "amount");
     return this.client.buildContractCallTx(
       this.contractId,
       "pledge",
@@ -393,6 +424,7 @@ export class CrowdfundClient {
     params: UpdateMetadataParams,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validateUpdateMetadataParams(params);
     return this.client.buildContractCallTx(
       this.contractId,
       "update_metadata",
@@ -456,6 +488,8 @@ export class CrowdfundClient {
     currentWasmHash: string | Uint8Array,
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validateWasmHash(newWasmHash, "newWasmHash");
+    validateWasmHash(currentWasmHash, "currentWasmHash");
     return this.client.buildContractCallTx(
       this.contractId,
       "upgrade",
@@ -533,6 +567,7 @@ export class CrowdfundClient {
     items: MilestoneInput[],
     options?: TxBuildOptions
   ): Promise<BuiltTransaction> {
+    validateMilestoneSchedule(items);
     return this.client.buildContractCallTx(
       this.contractId,
       "propose_milestones",

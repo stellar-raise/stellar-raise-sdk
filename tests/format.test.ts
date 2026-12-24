@@ -18,6 +18,14 @@ describe("format utilities", () => {
   it("rejects invalid amounts or excessive precision", () => {
     expect(() => toTokenUnits("abc")).toThrow();
     expect(() => toTokenUnits("1.12345678", 7)).toThrow();
+    expect(() => toTokenUnits(Number.NaN)).toThrow();
+    expect(() => toTokenUnits(Number.POSITIVE_INFINITY)).toThrow();
+  });
+
+  it("handles large scientific-notation numbers and shorthand decimals", () => {
+    expect(toTokenUnits(1e21, 7)).toBe(10n ** 28n);
+    expect(toTokenUnits(".5", 7)).toBe(5_000_000n);
+    expect(toTokenUnits("1.", 7)).toBe(10_000_000n);
   });
 
   it("formats token units back to trimmed decimal strings", () => {

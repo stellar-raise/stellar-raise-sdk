@@ -234,13 +234,55 @@ export function validateUpdateMetadataParams(params: UpdateMetadataParams): void
     );
   }
 
+  let totalLength = 0;
   for (const field of fields) {
     const value = params[field];
-    if (value !== undefined && value.length > MAX_STRING_LEN) {
-      throw new ValidationError(
-        `${field} must be at most ${MAX_STRING_LEN} characters.`,
-        field
-      );
+    if (value !== undefined) {
+      if (value.length > MAX_STRING_LEN) {
+        throw new ValidationError(
+          `${field} must be at most ${MAX_STRING_LEN} characters.`,
+          field
+        );
+      }
+      totalLength += value.length;
     }
+  }
+  if (totalLength > MAX_STRING_LEN * 5) {
+    throw new ValidationError(
+      `Combined metadata length must be at most ${MAX_STRING_LEN * 5} characters.`,
+      "params"
+    );
+  }
+}
+
+/**
+ * Validates that a token amount is strictly positive (> 0).
+ */
+export function validatePositiveAmount(
+  value: bigint | number | string,
+  field = "amount"
+): void {
+  const parsed = parseBigIntField(value, field);
+  if (parsed <= 0n) {
+    throw new ValidationError(`${field} must be greater than zero.`, field);
+  }
+}
+
+/**
+ * Validates that a WASM hash is exactly 32 bytes (64 hex chars or 32-byte Uint8Array).
+ */
+export function validateWasmHash(
+  hash: string | Uint8Array,
+  field = "wasmHash"
+): void {
+  if (hash instanceof Uint8Array) {
+    if (hash.length !== 32) {
+      throw new ValidationError(`${field} must be exactly 32 bytes.`, field);
+    }
+    return;
+  }
+  const normalized = hash.startsWith("0x") || hash.startsWith("0X") ? hash.slice(2) : hash;
+  if (!/^[0-9a-fA-F]{64}$/.test(normalized)) {
+    throw new ValidationError(`${field} must be a 32-byte (64-char) hex string.`, field);
   }
 }

@@ -6,15 +6,32 @@ export function toAddressScVal(address: string): xdr.ScVal {
 }
 
 export function toI128ScVal(value: bigint | number | string): xdr.ScVal {
-  return nativeToScVal(BigInt(value), { type: "i128" });
+  if (typeof value === "number" && !Number.isInteger(value)) {
+    throw new RangeError(`Invalid i128 value (must be an integer): ${value}`);
+  }
+  try {
+    return nativeToScVal(BigInt(value), { type: "i128" });
+  } catch {
+    throw new RangeError(`Invalid i128 value: "${String(value)}"`);
+  }
 }
 
 export function toU32ScVal(value: number): xdr.ScVal {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffff_ffff) {
+    throw new RangeError(`Invalid u32 value (must be 0..4294967295): ${value}`);
+  }
   return nativeToScVal(value, { type: "u32" });
 }
 
 export function toU64ScVal(value: bigint | number): xdr.ScVal {
-  return nativeToScVal(BigInt(value), { type: "u64" });
+  if (typeof value === "number" && !Number.isInteger(value)) {
+    throw new RangeError(`Invalid u64 value (must be an integer): ${value}`);
+  }
+  const big = BigInt(value);
+  if (big < 0n || big > 0xffff_ffff_ffff_ffffn) {
+    throw new RangeError(`Invalid u64 value (must be 0..2^64-1): ${value}`);
+  }
+  return nativeToScVal(big, { type: "u64" });
 }
 
 export function toStringScVal(value: string): xdr.ScVal {

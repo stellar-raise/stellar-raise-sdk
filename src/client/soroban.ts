@@ -2,6 +2,7 @@ import {
   Account,
   Contract,
   Keypair,
+  StrKey,
   TransactionBuilder,
   rpc,
   scValToNative,
@@ -18,6 +19,7 @@ import {
   CONTRACT_ERROR_MESSAGES,
   ContractInvocationError,
   SimulationError,
+  ValidationError,
   parseContractErrorCode,
 } from "../errors";
 import type { GetContractEventsOptions } from "../events";
@@ -118,6 +120,12 @@ export class SorobanClient {
     sourcePublicKey: string,
     options: TxBuildOptions = {}
   ): Promise<BuiltTransaction> {
+    if (!StrKey.isValidEd25519PublicKey(sourcePublicKey)) {
+      throw new ValidationError(
+        `Invalid Stellar public key for transaction source: "${sourcePublicKey}"`,
+        "sourcePublicKey"
+      );
+    }
     const account = await this.server.getAccount(sourcePublicKey);
     const contract = new Contract(contractId);
 
@@ -159,6 +167,13 @@ export class SorobanClient {
     pollIntervalMs = 1500,
     maxAttempts = 20
   ): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
+    if (!Number.isFinite(pollIntervalMs) || pollIntervalMs < 0) {
+      throw new RangeError("pollIntervalMs must be a non-negative number.");
+    }
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+      throw new RangeError("maxAttempts must be a positive integer.");
+    }
+
     const tx = TransactionBuilder.fromXDR(signedXdr, this.networkPassphrase);
     const sendResult = await this.server.sendTransaction(tx);
 
@@ -182,22 +197,41 @@ export class SorobanClient {
       );
     }
 
+    let lastPollError: unknown;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const txStatus = await this.server.getTransaction(sendResult.hash);
-      if (txStatus.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return txStatus;
+      try {
+        const txStatus = await this.server.getTransaction(sendResult.hash);
+        lastPollError = undefined;
+        if (txStatus.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+          return txStatus;
+        }
+        if (txStatus.status === rpc.Api.GetTransactionStatus.FAILED) {
+          const code = parseContractErrorCode(txStatus);
+          throw new ContractInvocationError(
+            code !== undefined
+              ? CONTRACT_ERROR_MESSAGES[code]
+              : "Transaction execution failed on-chain.",
+            code,
+            txStatus
+          );
+        }
+      } catch (err) {
+        if (err instanceof ContractInvocationError) {
+          throw err;
+        }
+        lastPollError = err;
       }
-      if (txStatus.status === rpc.Api.GetTransactionStatus.FAILED) {
-        const code = parseContractErrorCode(txStatus.resultXdr);
-        throw new ContractInvocationError(
-          code !== undefined
-            ? CONTRACT_ERROR_MESSAGES[code]
-            : "Transaction execution failed on-chain.",
-          code,
-          txStatus
-        );
+      if (attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
       }
-      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+
+    if (lastPollError) {
+      throw new ContractInvocationError(
+        `Timed out polling transaction ${sendResult.hash} due to RPC error: ${lastPollError instanceof Error ? lastPollError.message : String(lastPollError)}`,
+        undefined,
+        lastPollError
+      );
     }
 
     throw new ContractInvocationError(

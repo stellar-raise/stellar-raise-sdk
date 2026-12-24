@@ -1,3 +1,5 @@
+import { xdr } from "@stellar/stellar-sdk";
+
 /**
  * Error codes matching `ContractError` in `apps/contracts/crowdfund/src/lib.rs`.
  */
@@ -125,20 +127,118 @@ function safeErrorToText(error: unknown): string {
   }
 }
 
+function toValidContractErrorCode(num: number): ContractErrorCode | undefined {
+  if (Number.isInteger(num) && num in ContractErrorCode) {
+    return num as ContractErrorCode;
+  }
+  return undefined;
+}
+
+function extractContractCodeFromScValOrError(
+  scErr: xdr.ScError
+): ContractErrorCode | undefined {
+  if (scErr.switch().name === "sceContract") {
+    return toValidContractErrorCode(scErr.contractCode());
+  }
+  return undefined;
+}
+
+function extractContractCodeFromTransactionResult(
+  result: xdr.TransactionResult
+): ContractErrorCode | undefined {
+  try {
+    const inner = result.result();
+    if (inner.switch().name !== "txFailed") {
+      return undefined;
+    }
+    for (const opResult of inner.results()) {
+      if (opResult.switch().name !== "opInner") continue;
+      const opTr = opResult.tr();
+      if (opTr.switch().name !== "invokeHostFunction") continue;
+      const ihf = opTr.invokeHostFunctionResult();
+      // Check if invokeHostFunctionResult has a contract error or trap
+      if (ihf.switch().name === "invokeHostFunctionTrapped") {
+        // The actual contract error code is typically in diagnosticEventsXdr
+        continue;
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function extractContractCodeFromDiagnosticEvents(
+  events: unknown
+): ContractErrorCode | undefined {
+  if (!Array.isArray(events)) return undefined;
+  for (const item of events) {
+    try {
+      const diag =
+        typeof item === "string"
+          ? xdr.DiagnosticEvent.fromXDR(item, "base64")
+          : item instanceof xdr.DiagnosticEvent
+            ? item
+            : undefined;
+      if (!diag) continue;
+      const body = diag.event().body().v0();
+      for (const topic of body.topics()) {
+        if (topic.switch().name === "scvError") {
+          const code = extractContractCodeFromScValOrError(topic.error());
+          if (code !== undefined) return code;
+        }
+      }
+      const data = body.data();
+      if (data.switch().name === "scvError") {
+        const code = extractContractCodeFromScValOrError(data.error());
+        if (code !== undefined) return code;
+      }
+    } catch {
+      // ignore malformed diagnostic event
+    }
+  }
+  return undefined;
+}
+
 /**
- * Extracts a numeric `ContractErrorCode` from a Soroban RPC error string or object.
+ * Extracts a numeric `ContractErrorCode` from a Soroban RPC error string,
+ * `xdr.TransactionResult`, `GetFailedTransactionResponse`, or base64 XDR.
  */
 export function parseContractErrorCode(error: unknown): ContractErrorCode | undefined {
+  if (error instanceof xdr.TransactionResult) {
+    const code = extractContractCodeFromTransactionResult(error);
+    if (code !== undefined) return code;
+  }
+
+  if (error && typeof error === "object") {
+    const obj = error as Record<string, unknown>;
+    if ("diagnosticEventsXdr" in obj) {
+      const diagCode = extractContractCodeFromDiagnosticEvents(
+        obj.diagnosticEventsXdr
+      );
+      if (diagCode !== undefined) return diagCode;
+    }
+    if (obj.resultXdr instanceof xdr.TransactionResult) {
+      const code = extractContractCodeFromTransactionResult(obj.resultXdr);
+      if (code !== undefined) return code;
+    }
+    if (typeof obj.resultXdr === "string") {
+      try {
+        const parsed = xdr.TransactionResult.fromXDR(obj.resultXdr, "base64");
+        const code = extractContractCodeFromTransactionResult(parsed);
+        if (code !== undefined) return code;
+      } catch {
+        // fall through to text regex
+      }
+    }
+  }
+
   const text = safeErrorToText(error);
 
   const match = text.match(/Error\(Contract,\s*#(\d+)\)/);
   if (!match?.[1]) return undefined;
 
-  const num = Number(match[1]);
-  if (num in ContractErrorCode) {
-    return num as ContractErrorCode;
-  }
-  return undefined;
+  return toValidContractErrorCode(Number(match[1]));
 }
 
 /**

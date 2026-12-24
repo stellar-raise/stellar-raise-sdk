@@ -79,4 +79,37 @@ describe("errors", () => {
     expect(formatStellarRaiseError("plain error")).toBe("plain error");
     expect(formatStellarRaiseError(42)).toBe("42");
   });
+
+  it("parses ContractErrorCode from diagnosticEventsXdr", async () => {
+    const { xdr } = await import("@stellar/stellar-sdk");
+    const contractErrScVal = xdr.ScVal.scvError(
+      xdr.ScError.sceContract(ContractErrorCode.KycRequired)
+    );
+    const diag = new xdr.DiagnosticEvent({
+      inSuccessfulContractCall: false,
+      event: new xdr.ContractEvent({
+        ext: new xdr.ExtensionPoint(0),
+        contractId: null,
+        type: xdr.ContractEventType.diagnostic(),
+        body: new xdr.ContractEventBody(
+          0,
+          new xdr.ContractEventV0({
+            topics: [contractErrScVal],
+            data: xdr.ScVal.scvVoid(),
+          })
+        ),
+      }),
+    });
+
+    expect(
+      parseContractErrorCode({
+        diagnosticEventsXdr: [diag],
+      })
+    ).toBe(ContractErrorCode.KycRequired);
+    expect(
+      parseContractErrorCode({
+        diagnosticEventsXdr: [diag.toXDR("base64")],
+      })
+    ).toBe(ContractErrorCode.KycRequired);
+  });
 });

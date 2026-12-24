@@ -357,4 +357,22 @@ describe("events", () => {
       cursor: "cursor-2",
     });
   });
+
+  it("decodes crowdfund rollback event", () => {
+    const admin = Keypair.random().publicKey();
+    const restoredHash = new Uint8Array(32).fill(0xab);
+    const rollbackRaw = makeEvent(
+      [toStringScVal("crowdfund"), toStringScVal("rollback")],
+      xdr.ScVal.scvVec([toAddressScVal(admin), xdr.ScVal.scvBytes(Buffer.from(restoredHash))])
+    );
+    const decoded = decodeCrowdfundEvent(rollbackRaw);
+    expect(decoded).toMatchObject({
+      contract: "crowdfund",
+      type: "rollback",
+      admin,
+    });
+    if (decoded?.type === "rollback") {
+      expect(decoded.restoredHash).toEqual(restoredHash);
+    }
+  });
 });

@@ -82,4 +82,14 @@ describe("scval utilities", () => {
     expect(nullToUndefined(undefined)).toBeUndefined();
     expect(nullToUndefined(0)).toBe(0);
   });
+
+  it("validates integer and range bounds on numeric ScVal encoders", () => {
+    expect(() => toU32ScVal(-1)).toThrow(RangeError);
+    expect(() => toU32ScVal(1.5)).toThrow(RangeError);
+    expect(() => toU32ScVal(0x1_0000_0000)).toThrow(RangeError);
+    expect(() => toU64ScVal(-1)).toThrow(RangeError);
+    expect(() => toU64ScVal(1.5)).toThrow(RangeError);
+    expect(() => toI128ScVal(1.5)).toThrow(RangeError);
+    expect(() => toI128ScVal("10.5")).toThrow(RangeError);
+  });
 });
