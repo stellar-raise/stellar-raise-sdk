@@ -38,7 +38,13 @@ export interface SubmitTxOptions {
   maxAttempts?: number;
 }
 
-const READ_DUMMY_PUBLIC_KEY = Keypair.random().publicKey();
+let cachedReadDummyPublicKey: string | undefined;
+function getReadDummyPublicKey(): string {
+  if (!cachedReadDummyPublicKey) {
+    cachedReadDummyPublicKey = Keypair.random().publicKey();
+  }
+  return cachedReadDummyPublicKey;
+}
 
 export function resolveNetworkConfig(
   config: SorobanClientConfig = {}
@@ -74,7 +80,7 @@ export class SorobanClient {
     contractId: string,
     method: string,
     args: xdr.ScVal[] = [],
-    sourcePublicKey: string = READ_DUMMY_PUBLIC_KEY
+    sourcePublicKey: string = getReadDummyPublicKey()
   ): Promise<T> {
     const contract = new Contract(contractId);
     const dummyAccount = new Account(sourcePublicKey, "0");

@@ -126,6 +126,12 @@ export class CrowdfundClient {
     return nullToUndefined(raw);
   }
 
+  nftClaimed(contributor: string): Promise<boolean> {
+    return this.client.simulateRead<boolean>(this.contractId, "nft_claimed", [
+      toAddressScVal(contributor),
+    ]);
+  }
+
   creator(): Promise<string> {
     return this.client.simulateRead<string>(this.contractId, "creator");
   }
